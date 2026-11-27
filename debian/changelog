@@ -1,9 +1,11 @@
 fastdfs (6.18.2-1) stable; urgency=medium
- * small changes for README.md
+
+  * small changes for README.md
 
  -- YuQing <384681@qq.com>  Mon, 23 Nov 2026 14:51:11 +0800
 
 fastdfs (6.18.1-1) stable; urgency=medium
- * storage_sync_rename_file and storage_sync_link_file: fix stack buffer overflow
+
+  * storage_sync_rename_file and storage_sync_link_file: fix stack buffer overflow
 
  -- YuQing <384681@qq.com>  Sat, 12 Sep 2026 10:00:30 +0800
