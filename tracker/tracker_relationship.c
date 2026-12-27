@@ -328,13 +328,14 @@ static int relationship_get_tracker_leader(TrackerRunningStatus *pTrackerStatus)
 static int do_notify_leader_changed(TrackerServerInfo *pTrackerServer,
 		ConnectionInfo *pLeader, const char cmd, bool *bConnectFail)
 {
-	char out_buff[sizeof(TrackerHeader) + FDFS_MAX_IP_PORT_SIZE];
+	char out_buff[sizeof(TrackerHeader) + 8 + FDFS_MAX_IP_PORT_SIZE];
     char formatted_ip[FORMATTED_IP_SIZE];
 	char in_buff[1];
 	ConnectionInfo *conn;
 	TrackerHeader *pHeader;
 	char *pInBuff;
     char *pBody;
+    char *pIpAndPort;
 	int64_t in_bytes;
     int body_len;
 	int result;
@@ -353,8 +354,10 @@ static int do_notify_leader_changed(TrackerServerInfo *pTrackerServer,
 	pHeader = (TrackerHeader *)out_buff;
     pBody = (char *)(pHeader + 1);
 	pHeader->cmd = cmd;
-    format_ip_port(pLeader->ip_addr, pLeader->port, pBody);
-    body_len = strlen(pBody);
+    long2buff(SF_G_INNER_PORT, pBody);
+    pIpAndPort = pBody + 8;
+    format_ip_port(pLeader->ip_addr, pLeader->port, pIpAndPort);
+    body_len = (pIpAndPort + strlen(pIpAndPort)) - pBody;
 	long2buff(body_len, pHeader->pkg_len);
 	if ((result=tcpsenddata_nb(conn->sock, out_buff,
                     sizeof(TrackerHeader) + body_len,

@@ -707,68 +707,95 @@ static int get_tracker_server_index(const char *ip_addr, const int port)
     return -1;
 }
 
+static int tracker_parse_notified_leader(struct fast_task_info *pTask,
+        const char cmd, ConnectionInfo *leader, int *server_index)
+{
+    char *pServerPort;
+    char *pLeaderIpAndPort;
+    char *ipAndPort[2];
+    char formatted_ip[FORMATTED_IP_SIZE];
+    int server_port;
+
+    if (pTask->recv.ptr->length - sizeof(TrackerHeader) >
+            8 + FDFS_MAX_IP_PORT_SIZE)
+    {
+        logError("file: "__FILE__", line: %d, "
+                "cmd=%d, client ip addr: %s, "
+                "package size "PKG_LEN_PRINTF_FORMAT" "
+                "is too large, exceeds max length: %d", __LINE__,
+                cmd, pTask->client_ip, pTask->recv.ptr->length -
+                (int)sizeof(TrackerHeader), 8 + FDFS_MAX_IP_PORT_SIZE);
+        return EINVAL;
+    }
+
+    *(pTask->recv.ptr->data + pTask->recv.ptr->length) = '\0';
+    pServerPort = pTask->recv.ptr->data + sizeof(TrackerHeader);
+    server_port = buff2long(pServerPort);
+    if (get_tracker_server_index(pTask->client_ip, server_port) < 0)
+    {
+        format_ip_address(pTask->client_ip, formatted_ip);
+        logError("file: "__FILE__", line: %d, "
+                "tracker %s:%u not exist!", __LINE__,
+                formatted_ip, server_port);
+        return ENOENT;
+    }
+
+    pLeaderIpAndPort = pServerPort + 8;
+    if (parseAddress(pLeaderIpAndPort, ipAndPort) != 2)
+    {
+        logError("file: "__FILE__", line: %d, "
+                "client ip: %s, invalid ip and port: %s",
+                __LINE__, pTask->client_ip, pLeaderIpAndPort);
+        return EINVAL;
+    }
+
+    fc_safe_strcpy(leader->ip_addr, ipAndPort[0]);
+    leader->port = atoi(ipAndPort[1]);
+    *server_index = get_tracker_server_index(
+            leader->ip_addr, leader->port);
+    if (*server_index < 0)
+    {
+        format_ip_address(leader->ip_addr, formatted_ip);
+        logError("file: "__FILE__", line: %d, "
+                "client ip: %s, leader %s:%u not exist",
+                __LINE__, pTask->client_ip,
+                formatted_ip, leader->port);
+        return ENOENT;
+    }
+
+    return 0;
+}
+
 static int tracker_deal_notify_next_leader(struct fast_task_info *pTask)
 {
-	char *pIpAndPort;
-	char *ipAndPort[2];
-	ConnectionInfo leader;
+    ConnectionInfo leader;
     char formatted_ip[FORMATTED_IP_SIZE];
-	int server_index;
+    int server_index = -1;
+    int result;
 
-	if (pTask->recv.ptr->length - sizeof(TrackerHeader) >
-            FDFS_MAX_IP_PORT_SIZE)
-	{
-		logError("file: "__FILE__", line: %d, "
-			"cmd=%d, client ip addr: %s, "
-			"package size "PKG_LEN_PRINTF_FORMAT" "
-			"is too large, exceeds max length: %d", __LINE__,
-			TRACKER_PROTO_CMD_STORAGE_REPORT_TRUNK_FID,
-			pTask->client_ip, pTask->recv.ptr->length -
-			(int)sizeof(TrackerHeader), FDFS_MAX_IP_PORT_SIZE);
-		pTask->send.ptr->length = sizeof(TrackerHeader);
-		return EINVAL;
-	}
+    if ((result=tracker_parse_notified_leader(pTask,
+                    TRACKER_PROTO_CMD_TRACKER_NOTIFY_NEXT_LEADER,
+                    &leader, &server_index)) != 0)
+    {
+        pTask->send.ptr->length = sizeof(TrackerHeader);
+        return EINVAL;
+    }
 
-	*(pTask->recv.ptr->data + pTask->recv.ptr->length) = '\0';
-	pIpAndPort = pTask->recv.ptr->data + sizeof(TrackerHeader);
-	if (parseAddress(pIpAndPort, ipAndPort) != 2)
-	{
-		logError("file: "__FILE__", line: %d, " \
-			"client ip: %s, invalid ip and port: %s", \
-			__LINE__, pTask->client_ip, pIpAndPort);
-		pTask->send.ptr->length = sizeof(TrackerHeader);
-		return EINVAL;
-	}
-
-	pTask->send.ptr->length = sizeof(TrackerHeader);
-	fc_safe_strcpy(leader.ip_addr, ipAndPort[0]);
-	leader.port = atoi(ipAndPort[1]);
-	server_index = get_tracker_server_index(
-            leader.ip_addr, leader.port);
-	if (server_index < 0)
-	{
-        format_ip_address(leader.ip_addr, formatted_ip);
-		logError("file: "__FILE__", line: %d, "
-			"client ip: %s, leader %s:%u not exist",
-			__LINE__, pTask->client_ip,
-			formatted_ip, leader.port);
-		return ENOENT;
-	}
-
+    pTask->send.ptr->length = sizeof(TrackerHeader);
 	if (g_if_leader_self && !(leader.port == SF_G_INNER_PORT &&
 		is_local_host_ip(leader.ip_addr)))
-	{
-		g_if_leader_self = false;
-		g_tracker_servers.leader = NULL;
-		g_tracker_leader_chg_count++;
+    {
+        g_if_leader_self = false;
+        g_tracker_servers.leader = NULL;
+        g_tracker_leader_chg_count++;
 
         format_ip_address(leader.ip_addr, formatted_ip);
-		logError("file: "__FILE__", line: %d, "
-			"client ip: %s, two leaders occur, new leader "
-			"is %s:%u", __LINE__, pTask->client_ip,
-            formatted_ip, leader.port);
-		return EINVAL;
-	}
+        logError("file: "__FILE__", line: %d, "
+                "client ip: %s, two leaders occur, new leader "
+                "is %s:%u", __LINE__, pTask->client_ip,
+                formatted_ip, leader.port);
+        return EINVAL;
+    }
 
 	g_next_leader_index = server_index;
 	return 0;
@@ -776,52 +803,21 @@ static int tracker_deal_notify_next_leader(struct fast_task_info *pTask)
 
 static int tracker_deal_commit_next_leader(struct fast_task_info *pTask)
 {
-	char *pIpAndPort;
-	char *ipAndPort[2];
-	ConnectionInfo leader;
+    ConnectionInfo leader;
     char formatted_ip[FORMATTED_IP_SIZE];
-	int server_index;
+    int server_index;
     bool leader_self;
+    int result;
 
-	if (pTask->recv.ptr->length - sizeof(TrackerHeader) >
-            FDFS_MAX_IP_PORT_SIZE)
-	{
-		logError("file: "__FILE__", line: %d, "
-			"cmd=%d, client ip addr: %s, "
-			"package size "PKG_LEN_PRINTF_FORMAT" "
-			"is too large, exceeds max length: %d", __LINE__,
-			TRACKER_PROTO_CMD_STORAGE_REPORT_TRUNK_FID,
-			pTask->client_ip, pTask->recv.ptr->length -
-			(int)sizeof(TrackerHeader), FDFS_MAX_IP_PORT_SIZE);
-		pTask->send.ptr->length = sizeof(TrackerHeader);
-		return EINVAL;
-	}
-
-	*(pTask->recv.ptr->data + pTask->recv.ptr->length) = '\0';
-	pIpAndPort = pTask->recv.ptr->data + sizeof(TrackerHeader);
-	if (parseAddress(pIpAndPort, ipAndPort) != 2)
-	{
-		logError("file: "__FILE__", line: %d, " \
-			"client ip: %s, invalid ip and port: %s", \
-			__LINE__, pTask->client_ip, pIpAndPort);
-		pTask->send.ptr->length = sizeof(TrackerHeader);
-		return EINVAL;
-	}
+    if ((result=tracker_parse_notified_leader(pTask,
+                    TRACKER_PROTO_CMD_TRACKER_COMMIT_NEXT_LEADER,
+                    &leader, &server_index)) != 0)
+    {
+        pTask->send.ptr->length = sizeof(TrackerHeader);
+        return EINVAL;
+    }
 
 	pTask->send.ptr->length = sizeof(TrackerHeader);
-	fc_safe_strcpy(leader.ip_addr, ipAndPort[0]);
-	leader.port = atoi(ipAndPort[1]);
-	server_index = get_tracker_server_index(
-            leader.ip_addr, leader.port);
-	if (server_index < 0)
-	{
-        format_ip_address(leader.ip_addr, formatted_ip);
-		logError("file: "__FILE__", line: %d, "
-			"client ip: %s, leader %s:%u not exist",
-			__LINE__, pTask->client_ip,
-			formatted_ip, leader.port);
-		return ENOENT;
-	}
 	if (server_index != g_next_leader_index)
 	{
         format_ip_address(leader.ip_addr, formatted_ip);

@@ -1,4 +1,4 @@
-Version 6.18.4  2026-12-19
+Version 6.18.4  2026-12-27
  * fix packet overflows stack buffers reported by HoYeon Kuk
 
  * test programs record time_used by microsecond instead of millisecond
@@ -10,6 +10,9 @@ Version 6.18.4  2026-12-19
  * fix tracker service: unauthenticated heap buffer overflow in
    the list-storage response, reported by Weicheng Lin, Laile Xi,
    Kejin Xu, Hongsong Zhu
+
+ * tracker protocols NOTIFY_NEXT_LEADER and COMMIT_NEXT_LEADER
+   check peer identity for safety
 
 
 Version 6.18.3  2026-12-10
