@@ -52,7 +52,7 @@ int fdfs_recv_header_ex(ConnectionInfo *pTrackerServer,
     {
         format_ip_address(pTrackerServer->ip_addr, formatted_ip);
         logError("file: "__FILE__", line: %d, "
-                "server: %s:%u, recv data fail, errno: %d, error info: %s",
+                "server %s:%u, recv data fail, errno: %d, error info: %s",
                 __LINE__, formatted_ip, pTrackerServer->port,
                 result, STRERROR(result));
         *in_bytes = 0;
@@ -65,7 +65,7 @@ int fdfs_recv_header_ex(ConnectionInfo *pTrackerServer,
         {
             format_ip_address(pTrackerServer->ip_addr, formatted_ip);
             logError("file: "__FILE__", line: %d, "
-                    "server: %s:%u, response status %d != 0", __LINE__,
+                    "server %s:%u, response status %d != 0", __LINE__,
                     formatted_ip, pTrackerServer->port, resp.status);
         }
 
@@ -78,7 +78,7 @@ int fdfs_recv_header_ex(ConnectionInfo *pTrackerServer,
     {
         format_ip_address(pTrackerServer->ip_addr, formatted_ip);
         logError("file: "__FILE__", line: %d, "
-                "server: %s:%u, recv package size %"PRId64" is not correct",
+                "server %s:%u, recv package size %"PRId64" is not correct",
                 __LINE__, formatted_ip, pTrackerServer->port, *in_bytes);
         *in_bytes = 0;
         return EINVAL;
@@ -183,20 +183,22 @@ int fdfs_quit(ConnectionInfo *pTrackerServer)
 
 int fdfs_deal_no_body_cmd(ConnectionInfo *pTrackerServer, const int cmd)
 {
+    char formatted_ip[FORMATTED_IP_SIZE];
 	TrackerHeader header;
 	int result;
 	int64_t in_bytes;
 
 	memset(&header, 0, sizeof(header));
 	header.cmd = cmd;
-	result = tcpsenddata_nb(pTrackerServer->sock, &header, \
+	result = tcpsenddata_nb(pTrackerServer->sock, &header,
 			sizeof(header), SF_G_NETWORK_TIMEOUT);
 	if(result != 0)
 	{
-		logError("file: "__FILE__", line: %d, " \
-			"tracker server ip: %s, send data fail, " \
-			"errno: %d, error info: %s", \
-			__LINE__, pTrackerServer->ip_addr, \
+        format_ip_address(pTrackerServer->ip_addr, formatted_ip);
+		logError("file: "__FILE__", line: %d, "
+			"server %s:%u, send data fail, "
+			"errno: %d, error info: %s", __LINE__,
+            formatted_ip, pTrackerServer->port,
 			result, STRERROR(result));
 		return result;
 	}
@@ -216,10 +218,11 @@ int fdfs_deal_no_body_cmd(ConnectionInfo *pTrackerServer, const int cmd)
 	}
 	else
 	{
-		logError("file: "__FILE__", line: %d, " \
-			"server ip: %s, expect body length 0, " \
-			"but received: %"PRId64, __LINE__, \
-			pTrackerServer->ip_addr, in_bytes);
+        format_ip_address(pTrackerServer->ip_addr, formatted_ip);
+		logError("file: "__FILE__", line: %d, "
+			"server %s:%u, expect body length 0, but "
+			"received: %"PRId64, __LINE__, formatted_ip,
+            pTrackerServer->port, in_bytes);
 		return EINVAL;
 	}
 }

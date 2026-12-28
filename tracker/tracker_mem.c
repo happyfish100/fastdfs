@@ -4276,6 +4276,59 @@ void tracker_calc_running_times(TrackerRunningStatus *pStatus)
 					TRACKER_SYNC_STATUS_FILE_INTERVAL);
 }
 
+static int tracker_get_sys_files_start(ConnectionInfo *pTrackerServer)
+{
+    char out_buff[sizeof(TrackerHeader) + 8];
+    char formatted_ip[FORMATTED_IP_SIZE];
+	TrackerHeader *pHeader;
+	int result;
+	int64_t in_bytes;
+
+	memset(out_buff, 0, sizeof(out_buff));
+    pHeader = (TrackerHeader *)out_buff;
+	pHeader->cmd = TRACKER_PROTO_CMD_TRACKER_GET_SYS_FILES_START;
+    long2buff(8, pHeader->pkg_len);
+    long2buff(SF_G_INNER_PORT, out_buff + sizeof(TrackerHeader));
+	if ((result=tcpsenddata_nb(pTrackerServer->sock, out_buff,
+			sizeof(out_buff), SF_G_NETWORK_TIMEOUT)) != 0)
+	{
+        format_ip_address(pTrackerServer->ip_addr, formatted_ip);
+		logError("file: "__FILE__", line: %d, "
+			"server %s:%u, send data fail, "
+			"errno: %d, error info: %s", __LINE__,
+            formatted_ip, pTrackerServer->port,
+			result, STRERROR(result));
+		return result;
+	}
+
+	result = fdfs_recv_header(pTrackerServer, &in_bytes);
+	if (result != 0)
+    {
+        logError("file: "__FILE__", line: %d, "
+                "fdfs_recv_header fail, cmd: %d, result: %d", __LINE__,
+                TRACKER_PROTO_CMD_TRACKER_GET_SYS_FILES_START, result);
+        return result;
+    }
+
+	if (in_bytes == 0)
+	{
+		return 0;
+	}
+	else
+	{
+        format_ip_address(pTrackerServer->ip_addr, formatted_ip);
+		logError("file: "__FILE__", line: %d, "
+			"server %s:%u, expect body length 0, but "
+			"received: %"PRId64, __LINE__, formatted_ip,
+            pTrackerServer->port, in_bytes);
+		return EINVAL;
+	}
+}
+
+#define tracker_get_sys_files_end(pTrackerServer) \
+		 fdfs_deal_no_body_cmd(pTrackerServer, \
+		TRACKER_PROTO_CMD_TRACKER_GET_SYS_FILES_END)
+
 static int tracker_mem_get_sys_file_piece(ConnectionInfo *pTrackerServer,
 	const int file_index, int fd, int64_t *offset, int64_t *file_size)
 {
@@ -6766,4 +6819,3 @@ int tracker_mem_get_storage_index(FDFSGroupInfo *pGroup, \
 
 	return -1;
 }
-

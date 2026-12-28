@@ -737,7 +737,7 @@ static int tracker_parse_notified_leader(struct fast_task_info *pTask,
         logError("file: "__FILE__", line: %d, "
                 "tracker %s:%u not exist!", __LINE__,
                 formatted_ip, server_port);
-        return ENOENT;
+        return EACCES;
     }
 
     pLeaderIpAndPort = pServerPort + 8;
@@ -1846,7 +1846,7 @@ static int tracker_deal_join_leader(struct fast_task_info *pTask)
                 "tracker %s:%u not exist!", __LINE__,
                 pTask->client_ip, server_port);
         pTask->send.ptr->length = sizeof(TrackerHeader);
-        return ENOENT;
+        return EACCES;
     }
 
     pClientInfo->peer_tracker = g_tracker_servers.servers[server_index];
@@ -2097,19 +2097,44 @@ static int tracker_deal_get_tracker_status(struct fast_task_info *pTask)
 static int tracker_deal_get_sys_files_start(struct fast_task_info *pTask)
 {
 	int result;
+    int server_port;
+    int server_index;
+    TrackerClientInfo *pClientInfo;
+    char formatted_ip[FORMATTED_IP_SIZE];
 
-	if (pTask->recv.ptr->length - sizeof(TrackerHeader) != 0)
-	{
-		logError("file: "__FILE__", line: %d, " \
-			"cmd=%d, client ip: %s, package size " \
-			PKG_LEN_PRINTF_FORMAT" is not correct, " \
-			"expect length %d", __LINE__, \
-			TRACKER_PROTO_CMD_TRACKER_GET_SYS_FILES_START, \
-			pTask->client_ip, pTask->recv.ptr->length - \
-			(int)sizeof(TrackerHeader), 0);
-		pTask->send.ptr->length = sizeof(TrackerHeader);
-		return EINVAL;
-	}
+    pClientInfo = (TrackerClientInfo *)pTask->arg;
+    if (pClientInfo->peer_tracker != NULL)
+    {
+        logError("file: "__FILE__", line: %d, "
+                "client ip: %s, already started",
+                __LINE__, pTask->client_ip);
+        pTask->send.ptr->length = sizeof(TrackerHeader);
+        return EINPROGRESS;
+    }
+
+	if (pTask->recv.ptr->length - sizeof(TrackerHeader) != 8)
+    {
+        logError("file: "__FILE__", line: %d, "
+                "cmd=%d, client ip: %s, package size "
+                PKG_LEN_PRINTF_FORMAT" is not correct, "
+                "expect length %d", __LINE__,
+                TRACKER_PROTO_CMD_TRACKER_GET_SYS_FILES_START,
+                pTask->client_ip, pTask->recv.ptr->length -
+                (int)sizeof(TrackerHeader), 8);
+        pTask->send.ptr->length = sizeof(TrackerHeader);
+        return EINVAL;
+    }
+
+    server_port = buff2long(pTask->recv.ptr->data + sizeof(TrackerHeader));
+    if ((server_index=get_tracker_server_index(pTask->
+                    client_ip, server_port)) < 0)
+    {
+        format_ip_address(pTask->client_ip, formatted_ip);
+        logError("file: "__FILE__", line: %d, "
+                "tracker %s:%u not exist!", __LINE__,
+                formatted_ip, server_port);
+        return EACCES;
+    }
 
 	pTask->send.ptr->length = sizeof(TrackerHeader);
 	if (g_groups.count == 0)
@@ -2122,11 +2147,28 @@ static int tracker_deal_get_sys_files_start(struct fast_task_info *pTask)
 		return result == ENOENT ? EACCES: result;
 	}
 
-	return tracker_lock_by_client(pTask);
+	if ((result=tracker_lock_by_client(pTask)) == 0)
+    {
+        pClientInfo->peer_tracker = g_tracker_servers.servers[server_index];
+    }
+
+    return result;
 }
 
 static int tracker_deal_get_sys_files_end(struct fast_task_info *pTask)
 {
+	TrackerClientInfo *pClientInfo;
+
+	pClientInfo = (TrackerClientInfo *)pTask->arg;
+    if (pClientInfo->peer_tracker == NULL)
+    {
+        logError("file: "__FILE__", line: %d, "
+                "client ip: %s, unauthorized access",
+                __LINE__, pTask->client_ip);
+        pTask->send.ptr->length = sizeof(TrackerHeader);
+        return EPERM;
+    }
+
 	if (pTask->recv.ptr->length - sizeof(TrackerHeader) != 0)
 	{
 		logError("file: "__FILE__", line: %d, " \
@@ -2141,6 +2183,7 @@ static int tracker_deal_get_sys_files_end(struct fast_task_info *pTask)
 	}
 
 	pTask->send.ptr->length = sizeof(TrackerHeader);
+    pClientInfo->peer_tracker = NULL;
 	return tracker_unlock_by_client(pTask);
 }
 
@@ -2164,6 +2207,17 @@ static int tracker_deal_get_one_sys_file(struct fast_task_info *pTask)
 	int64_t bytes;
 	char full_filename[MAX_PATH_SIZE];
 	char *p;
+	TrackerClientInfo *pClientInfo;
+
+	pClientInfo = (TrackerClientInfo *)pTask->arg;
+    if (pClientInfo->peer_tracker == NULL)
+    {
+        logError("file: "__FILE__", line: %d, "
+                "client ip: %s, unauthorized access",
+                __LINE__, pTask->client_ip);
+        pTask->send.ptr->length = sizeof(TrackerHeader);
+        return EPERM;
+    }
 
 	if (pTask->recv.ptr->length - sizeof(TrackerHeader) != 1+FDFS_PROTO_PKG_LEN_SIZE)
 	{
