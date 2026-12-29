@@ -65,7 +65,7 @@ int tracker_write_status_to_file(void *args)
     p += fc_itoa(g_current_time, p);
     *p++ = '\n';
 
-	return writeToFile(full_filename, buff, p - buff);
+	return safeWriteToFile(full_filename, buff, p - buff);
 }
 
 int tracker_load_status_from_file(TrackerStatus *pStatus)

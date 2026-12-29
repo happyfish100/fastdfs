@@ -5115,8 +5115,8 @@ static int storage_join_check_add_tracker_servers(FDFSStorageJoinBody *pJoinBody
             if (result != 0)
 			{
 			    logError("file: "__FILE__", line: %d, "
-                        "get sys files from other trackers fail, errno: %d",
-                        __LINE__, result);
+                        "get sys files from other trackers fail, "
+                        "errno: %d", __LINE__, result);
 				return EAGAIN;
 			}
 
@@ -5132,8 +5132,8 @@ static int storage_join_check_add_tracker_servers(FDFSStorageJoinBody *pJoinBody
                         pJoinBody, NULL)) != 0)
         {
             logError("file: "__FILE__", line: %d, "
-                    "get sys files from other trackers fail, errno: %d",
-                    __LINE__, result);
+                    "get sys files from other trackers fail, "
+                    "errno: %d", __LINE__, result);
             return EAGAIN;
         }
 
