@@ -22,7 +22,7 @@ int main(int argc, char **argv)
 {
 	EntryStat stats[FILE_TYPE_COUNT];
 	int entry_count;
-	int64_t time_used;  //in microsecond (us)
+	int64_t time_used_us;  //in microsecond (us)
 	int total_count;
 	int success_count;
 	int i;
@@ -46,13 +46,13 @@ int main(int argc, char **argv)
 
 	total_count = 0;
 	success_count = 0;
-	time_used = 0;
-	combine_stat_overall(&total_count, &success_count, &time_used);
+	time_used_us = 0;
+	combine_stat_overall(&total_count, &success_count, &time_used_us);
 
-    long_to_comma_str(time_used / 1000, time_used_buff);
+    long_to_comma_str(time_used_us / 1000, time_used_buff);
     if (total_count > 0)
     {
-        long_to_comma_str(time_used / total_count, time_avg_buff);
+        long_to_comma_str(time_used_us / total_count, time_avg_buff);
     }
     else
     {
@@ -64,8 +64,8 @@ int main(int argc, char **argv)
             "time_used=%s ms, avg time used: %s us, QPS=%.2f\n\n",
 		total_count, success_count, total_count > 0 ? 100.00 *
         success_count / total_count : 0.00, time_used_buff,
-        time_avg_buff, time_used == 0 ? 0 : (double)
-        success_count * 1000 * 1000 / time_used);
+        time_avg_buff, time_used_us == 0 ? 0 : (double)
+        success_count * 1000 * 1000 / time_used_us);
 
 	if (combine_stat_by(STAT_FILENAME_BY_FILE_TYPE, stats, FILE_TYPE_COUNT, &entry_count) == 0)
 	{
@@ -108,10 +108,12 @@ int main(int argc, char **argv)
 
 		total_bytes += (int64_t)bytes * stats[i].success_count;
 	}
-	if (time_used > 0)
-	{
-		printf("IO speed = %d KB\n", (int)(total_bytes / (time_used * 1024)));
-	}
+	if (time_used_us > 0)
+    {
+        char io_speed_str[32];
+        bytes_to_human_str(total_bytes * 1000 * 1000 / time_used_us, io_speed_str);
+        printf("IO speed = %s\n", io_speed_str);
+    }
 
 	if (combine_stat_by(STAT_FILENAME_BY_STORAGE_IP, stats, FILE_TYPE_COUNT, &entry_count) == 0)
 	{
